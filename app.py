@@ -44,7 +44,17 @@ if "trade_log" not in st.session_state:
 if "flash" not in st.session_state:
     st.session_state.flash = None
 
-api_key = os.getenv("GEMINI_API_KEY") or st.text_input("Geli GEMINI_API_KEY", type="password")
+secret_key = ""
+try:
+    secret_key = st.secrets.get("GEMINI_API_KEY", "")
+except Exception:
+    secret_key = ""
+
+api_key = (
+    secret_key
+    or os.getenv("GEMINI_API_KEY")
+    or st.text_input("Geli GEMINI_API_KEY", type="password")
+)
 
 STRATEGIES = {
     "1. Strict Confluence (Isku-darka Dhammaan - Ugu Adag)": (
@@ -156,7 +166,7 @@ Kadib u qor:
 **Burinta Setup-ka (Invalidation):** (Goorma ayuu signal-kani khaldamayaa?)
 """
                     response = client.models.generate_content(
-                        model="gemini-2.5-flash",
+                        model="gemini-3.5-flash-lite",
                         contents=[
                             types.Part.from_bytes(data=img_bytes, mime_type="image/jpeg"),
                             prompt,
