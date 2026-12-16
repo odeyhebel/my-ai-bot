@@ -1,7 +1,4 @@
 streamlit
-yfinance
+google-genai
+pillow
 pandas
-numpy
-scikit-learn
-ta
-xgboost
