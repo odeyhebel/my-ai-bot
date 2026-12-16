@@ -1,6 +1,7 @@
 import hashlib
 import os
 import re
+import time
 from datetime import datetime
 from io import BytesIO
 
@@ -156,15 +157,25 @@ Kadib u qor:
 **Sababta & Qaab-dhismeedka:** (Trend, candlesticks, ama sababta WAIT)
 **Burinta Setup-ka (Invalidation):** (Goorma ayuu signal-kani khaldamayaa?)
 """
-    response = client.models.generate_content(
-        model="gemini-3.5-flash-lite",
-        contents=[
-            types.Part.from_bytes(data=img_bytes, mime_type="image/jpeg"),
-            prompt,
-        ],
-        config=types.GenerateContentConfig(temperature=0),
-    )
-    return response.text or ""
+    last_err = None
+    for attempt in range(3):
+        try:
+            response = client.models.generate_content(
+                model="gemini-3.5-flash-lite",
+                contents=[
+                    types.Part.from_bytes(data=img_bytes, mime_type="image/jpeg"),
+                    prompt,
+                ],
+                config=types.GenerateContentConfig(temperature=0),
+            )
+            return response.text or ""
+        except Exception as e:
+            last_err = e
+            if any(c in str(e) for c in ("503", "UNAVAILABLE", "429")):
+                time.sleep(2 * (attempt + 1))
+                continue
+            raise
+    raise last_err
 
 
 # Falanqayn toos ah marka sawirka la geliyo (sawirka lama soo celiyo)
