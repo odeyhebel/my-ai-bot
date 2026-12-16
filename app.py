@@ -136,7 +136,7 @@ def parse_signal(text):
 def run_analysis(image, strategy, timeframe):
     client = genai.Client(api_key=api_key)
     buf = BytesIO()
-    image.save(buf, format="JPEG", quality=85)
+    image.save(buf, format="JPEG", quality=75)
     img_bytes = buf.getvalue()
 
     prompt = f"""
@@ -153,9 +153,10 @@ SIGNAL: BUY
 ama SIGNAL: SELL
 ama SIGNAL: WAIT
 
-Kadib u qor:
-**Sababta & Qaab-dhismeedka:** (Trend, candlesticks, ama sababta WAIT)
-**Burinta Setup-ka (Invalidation):** (Goorma ayuu signal-kani khaldamayaa?)
+Kadib u qor 3 sadar KELIYA (ha ka badan 3, erayo yar):
+**Sababta:** (hal sadar: trend iyo candle-ka ugu dambeeya)
+**Qaab-dhismeedka:** (hal sadar: heerarka muhiimka ah, ama sababta WAIT)
+**Burinta:** (hal sadar: goorma ayuu signal-kani khaldamayaa?)
 """
     last_err = None
     for attempt in range(3):
@@ -172,7 +173,7 @@ Kadib u qor:
         except Exception as e:
             last_err = e
             if any(c in str(e) for c in ("503", "UNAVAILABLE", "429")):
-                time.sleep(2 * (attempt + 1))
+                time.sleep(1 * (attempt + 1))
                 continue
             raise
     raise last_err
@@ -193,7 +194,7 @@ if uploaded_file is not None:
         st.session_state.pop("last_analysis", None)
         try:
             image = Image.open(BytesIO(raw)).convert("RGB")
-            image.thumbnail((1280, 1280))
+            image.thumbnail((896, 896))
             with st.spinner("Waa la falanqaynayaa..."):
                 text = run_analysis(image, selected_strategy, timeframe_hint)
             st.session_state["last_analysis"] = text
