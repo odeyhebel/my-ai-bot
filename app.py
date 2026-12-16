@@ -1,3 +1,4 @@
+import hashlib
 import os
 import re
 from datetime import datetime
@@ -131,30 +132,20 @@ def parse_signal(text):
     return m.group(1).upper() if m else "WAIT"
 
 
-if uploaded_file is not None:
-    image = Image.open(uploaded_file).convert("RGB")
-    image.thumbnail((1280, 1280))
-    st.image(image, caption="Sawirka la soo geliyay", use_container_width=True)
+def run_analysis(image, strategy, timeframe):
+    client = genai.Client(api_key=api_key)
+    buf = BytesIO()
+    image.save(buf, format="JPEG", quality=85)
+    img_bytes = buf.getvalue()
 
-    if st.button("Falanqee Chart-ka", disabled=limit_hit):
-        if not api_key:
-            st.error("Fadlan geli GEMINI_API_KEY marka hore.")
-        else:
-            try:
-                with st.spinner("Waa la falanqaynayaa..."):
-                    client = genai.Client(api_key=api_key)
-                    buf = BytesIO()
-                    image.save(buf, format="JPEG", quality=85)
-                    img_bytes = buf.getvalue()
-
-                    prompt = f"""
+    prompt = f"""
 Waxaad tahay falanqeeye Price Action iyo Market Structure.
 Haddii sawirkan aanu ahayn chart suuq maaliyadeed (ama uu mugdi yahay / aan la aqrin karin), dooro WAIT.
 Ha bixin boqolleey guul ah oo been abuur ah.
 
-Strategy-ga: {selected_strategy}
-Shuruucda: {STRATEGIES[selected_strategy]}
-Timeframe: {timeframe_hint}
+Strategy-ga: {strategy}
+Shuruucda: {STRATEGIES[strategy]}
+Timeframe: {timeframe}
 
 Khasab: Safka ugu horreeya ee jawaabta waa inuu noqdaa sidan oo kale (hal eray oo keliya):
 SIGNAL: BUY
@@ -165,21 +156,50 @@ Kadib u qor:
 **Sababta & Qaab-dhismeedka:** (Trend, candlesticks, ama sababta WAIT)
 **Burinta Setup-ka (Invalidation):** (Goorma ayuu signal-kani khaldamayaa?)
 """
-                    response = client.models.generate_content(
-                        model="gemini-3.5-flash-lite",
-                        contents=[
-                            types.Part.from_bytes(data=img_bytes, mime_type="image/jpeg"),
-                            prompt,
-                        ],
-                        config=types.GenerateContentConfig(temperature=0),
-                    )
-                    text = response.text or ""
-                    st.session_state["last_analysis"] = text
-                    st.session_state["last_ai_signal"] = parse_signal(text)
-                    st.session_state["last_strategy"] = selected_strategy
-                    st.session_state["last_tf"] = timeframe_hint
-            except Exception as e:
-                st.error(f"Cilad ayaa dhacday: {e}")
+    response = client.models.generate_content(
+        model="gemini-3.5-flash-lite",
+        contents=[
+            types.Part.from_bytes(data=img_bytes, mime_type="image/jpeg"),
+            prompt,
+        ],
+        config=types.GenerateContentConfig(temperature=0),
+    )
+    return response.text or ""
+
+
+# Falanqayn toos ah marka sawirka la geliyo (sawirka lama soo celiyo)
+if uploaded_file is not None:
+    raw = uploaded_file.getvalue()
+    file_hash = hashlib.md5(raw).hexdigest()
+
+    if limit_hit:
+        st.error("Xadka guuldarrooyinka maanta waa la gaaray. Falanqaynta waa la xiray.")
+    elif not api_key:
+        st.warning("Fadlan geli GEMINI_API_KEY si falanqaynta toos ah u bilaabato.")
+    elif st.session_state.get("last_file_hash") != file_hash:
+        st.session_state["last_file_hash"] = file_hash
+        st.session_state.pop("analysis_error", None)
+        st.session_state.pop("last_analysis", None)
+        try:
+            image = Image.open(BytesIO(raw)).convert("RGB")
+            image.thumbnail((1280, 1280))
+            with st.spinner("Waa la falanqaynayaa..."):
+                text = run_analysis(image, selected_strategy, timeframe_hint)
+            st.session_state["last_analysis"] = text
+            st.session_state["last_ai_signal"] = parse_signal(text)
+            st.session_state["last_strategy"] = selected_strategy
+            st.session_state["last_tf"] = timeframe_hint
+        except Exception as e:
+            st.session_state["analysis_error"] = str(e)
+else:
+    st.session_state.pop("last_file_hash", None)
+
+if st.session_state.get("analysis_error"):
+    st.error(f"Cilad ayaa dhacday: {st.session_state['analysis_error']}")
+    if st.button("Isku day mar kale"):
+        st.session_state.pop("last_file_hash", None)
+        st.session_state.pop("analysis_error", None)
+        st.rerun()
 
 # ---------- Natiijada & kaydinta ----------
 if st.session_state.flash:
@@ -189,8 +209,15 @@ if st.session_state.flash:
 if "last_analysis" in st.session_state:
     ai_signal = st.session_state["last_ai_signal"]
     st.markdown("### Falanqaynta Ugu Dambeysay")
-    st.markdown(f"**Signal-ka AI: {ai_signal}**")
-    st.markdown(st.session_state["last_analysis"])
+    if ai_signal == "BUY":
+        st.success("🟢 Signal-ka AI: BUY")
+    elif ai_signal == "SELL":
+        st.error("🔴 Signal-ka AI: SELL")
+    else:
+        st.warning("🟡 Signal-ka AI: WAIT")
+    st.markdown(
+        re.sub(r"^\s*SIGNAL:.*\n?", "", st.session_state["last_analysis"], count=1, flags=re.IGNORECASE)
+    )
 
     st.markdown("### Kaydi Natiijada")
     c1, c2 = st.columns(2)
